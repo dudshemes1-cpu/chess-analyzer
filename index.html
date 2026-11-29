@@ -156,6 +156,11 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 textarea {
   width: min(90%, 450px);
   height: 90px;
@@ -191,6 +196,11 @@ textarea {
   font-size: 13px;
   direction: ltr;
   overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+
+#engineStatus {
+  color: #f0c674;
 }
 </style>
 </head>
@@ -231,7 +241,7 @@ textarea {
 <button onclick="undoMove()">ביטול מסע</button>
 
 <h3>ניתוח Stockfish</h3>
-<button onclick="analyzePosition()">נתח עמדה</button>
+<button id="analyzeButton" onclick="analyzePosition()">נתח עמדה</button>
 
 <div id="analysis">
   <h3>Stockfish</h3>
@@ -264,6 +274,10 @@ const pieceNames = {
 const pieceURL =
   "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/";
 
+// כתובת קובץ Stockfish
+const STOCKFISH_JS =
+  "./stockfish-19-lite-single%20%282%29.js";
+
 let selected = null;
 let targets = [];
 let pendingPromotion = null;
@@ -274,12 +288,19 @@ let isAnimating = false;
 
 let engine = null;
 let engineReady = false;
-let pendingAnalysis = false;
+let pendingAnalysis = null;
+let activeAnalysis = null;
+let queuedAnalysis = null;
 let loadingTimer = null;
+
+const analyzeButton = document.getElementById("analyzeButton");
 
 showMovesCheckbox.addEventListener("change", render);
 
-// הכנת מערכת הצלילים
+// ==============================
+// צלילים
+// ==============================
+
 function prepareAudio() {
   try {
     if (!audioContext) {
@@ -299,7 +320,6 @@ function prepareAudio() {
   }
 }
 
-// צליל נחיתה
 function playLandingSound() {
   if (!audioContext) return;
 
@@ -312,20 +332,25 @@ function playLandingSound() {
     const gain = audioContext.createGain();
 
     oscillator.type = "sine";
+
     oscillator.frequency.setValueAtTime(
-      520, audioContext.currentTime
+      520,
+      audioContext.currentTime
     );
 
     oscillator.frequency.exponentialRampToValueAtTime(
-      240, audioContext.currentTime + 0.09
+      240,
+      audioContext.currentTime + 0.09
     );
 
     gain.gain.setValueAtTime(
-      0.12, audioContext.currentTime
+      0.12,
+      audioContext.currentTime
     );
 
     gain.gain.exponentialRampToValueAtTime(
-      0.001, audioContext.currentTime + 0.1
+      0.001,
+      audioContext.currentTime + 0.1
     );
 
     oscillator.connect(gain);
@@ -333,12 +358,16 @@ function playLandingSound() {
 
     oscillator.start();
     oscillator.stop(audioContext.currentTime + 0.1);
+
   } catch (error) {
     console.log("Could not play landing sound");
   }
 }
 
+// ==============================
 // ציור הלוח
+// ==============================
+
 function render() {
   board.innerHTML = "";
 
@@ -367,11 +396,9 @@ function render() {
         );
 
         if (target) {
-          if (target.capture) {
-            square.classList.add("capture-target");
-          } else {
-            square.classList.add("target-dot");
-          }
+          square.classList.add(
+            target.capture ? "capture-target" : "target-dot"
+          );
         }
       }
 
@@ -416,21 +443,14 @@ function render() {
   document.getElementById("status").textContent = message;
 }
 
-// חישוב מסלול האנימציה
+// ==============================
+// אנימציה
+// ==============================
+
 function getAnimationPath(from, to, pieceType, startRect, endRect) {
-  const startX = startRect.left;
-  const startY = startRect.top;
+  const deltaX = endRect.left - startRect.left;
+  const deltaY = endRect.top - startRect.top;
 
-  const endX = endRect.left +
-    (endRect.width - startRect.width) / 2;
-
-  const endY = endRect.top +
-    (endRect.height - startRect.height) / 2;
-
-  const deltaX = endX - startX;
-  const deltaY = endY - startY;
-
-  // מסלול בצורת L עבור סוס
   if (pieceType === "n") {
     return [
       { transform: "translate(0px, 0px)" },
@@ -454,7 +474,6 @@ function getAnimationPath(from, to, pieceType, startRect, endRect) {
   ];
 }
 
-// הנפשת תנועת הכלי
 function animatePiece(from, to, originalImage, startRect, pieceType) {
   isAnimating = true;
   animationDest = to;
@@ -470,7 +489,8 @@ function animatePiece(from, to, originalImage, startRect, pieceType) {
     return;
   }
 
-  const endSquareRect = destinationSquare.getBoundingClientRect();
+  const endSquareRect =
+    destinationSquare.getBoundingClientRect();
 
   const endRect = {
     left: endSquareRect.left +
@@ -543,7 +563,10 @@ function finishAnimation(movingImage) {
   playLandingSound();
 }
 
-// ביצוע מסע והפעלת האנימציה
+// ==============================
+// מהלכי שחמט
+// ==============================
+
 function makeMove(from, to, promotion) {
   if (isAnimating) return false;
 
@@ -588,7 +611,6 @@ function makeMove(from, to, promotion) {
   return true;
 }
 
-// בחירת משבצת וביצוע מהלך
 function clickSquare(square) {
   if (isAnimating) return;
 
@@ -659,7 +681,6 @@ function clickSquare(square) {
   render();
 }
 
-// בחירת כלי להכתרה
 function promotePawn(choice) {
   if (!pendingPromotion || isAnimating) return;
 
@@ -673,7 +694,6 @@ function promotePawn(choice) {
   makeMove(from, to, choice);
 }
 
-// משחק חדש
 function resetGame() {
   if (isAnimating) return;
 
@@ -689,7 +709,6 @@ function resetGame() {
   clearAnalysis();
 }
 
-// ביטול מסע
 function undoMove() {
   if (isAnimating) return;
 
@@ -705,7 +724,6 @@ function undoMove() {
   clearAnalysis();
 }
 
-// טעינת PGN
 function loadPGN() {
   if (isAnimating) return;
 
@@ -721,7 +739,10 @@ function loadPGN() {
   clearAnalysis();
 }
 
-// ניקוי תוצאות הניתוח
+// ==============================
+// Stockfish - ניתוח
+// ==============================
+
 function clearAnalysis() {
   document.getElementById("evaluation").textContent = "";
   document.getElementById("bestMove").textContent = "";
@@ -741,7 +762,8 @@ function showError(message) {
     "לא הצלחנו להפעיל את Stockfish";
 
   document.getElementById("errorDetails").textContent =
-    String(message || "שגיאה לא ידועה");
+    String(message || "שגיאה לא ידועה") +
+    " | בדוק שקובצי JS ו-WASM נמצאים בתיקיית האתר.";
 
   if (engine) {
     engine.terminate();
@@ -749,10 +771,15 @@ function showError(message) {
   }
 
   engineReady = false;
-  pendingAnalysis = false;
+  pendingAnalysis = null;
+  activeAnalysis = null;
+  queuedAnalysis = null;
+
+  analyzeButton.disabled = false;
+  analyzeButton.textContent = "נסה שוב";
 }
 
-// הפעלת Stockfish
+// יצירת מנוע
 function startEngine() {
   if (engine) return;
 
@@ -762,52 +789,33 @@ function startEngine() {
   document.getElementById("errorDetails").textContent = "";
 
   try {
-    engine = new Worker(
-      "./stockfish-19-lite-single%20%282%29.js"
+    const workerURL = new URL(
+      STOCKFISH_JS,
+      document.baseURI
     );
+
+    engine = new Worker(workerURL);
 
     loadingTimer = setTimeout(() => {
       showError(
-        "לא התקבלה תשובת UCI מהמנוע בתוך 45 שניות. בדוק את טעינת קובץ ה-WASM."
+        "לא התקבלה תשובת UCI בתוך 60 שניות. ייתכן שקובץ המנוע או קובץ ה-WASM לא נטען."
       );
-    }, 45000);
+    }, 60000);
 
     engine.onmessage = function(event) {
-      const line = String(event.data);
+      const messages = String(event.data)
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
 
-      if (line === "uciok") {
-        engine.postMessage("isready");
-        return;
-      }
-
-      if (line === "readyok") {
-        clearTimeout(loadingTimer);
-        engineReady = true;
-
-        document.getElementById("engineStatus").textContent =
-          "Stockfish מוכן לניתוח";
-
-        if (pendingAnalysis) {
-          runAnalysis();
-        }
-        return;
-      }
-
-      if (line.startsWith("info ")) {
-        showInfo(line);
-      }
-
-      if (line.startsWith("bestmove ")) {
-        showBestMove(line);
-
-        document.getElementById("engineStatus").textContent =
-          "הניתוח הסתיים";
-      }
+      messages.forEach(handleEngineLine);
     };
 
     engine.onerror = function(event) {
       showError(
-        event.message || event.filename || "שגיאה בטעינת קובץ המנוע"
+        event.message ||
+        event.filename ||
+        "שגיאה בטעינת קובץ Stockfish"
       );
     };
 
@@ -822,25 +830,84 @@ function startEngine() {
   }
 }
 
-function analyzePosition() {
-  pendingAnalysis = true;
+// טיפול בתשובות המנוע
+function handleEngineLine(line) {
+  if (line === "uciok") {
+    engine.postMessage("isready");
+    return;
+  }
 
-  document.getElementById("engineStatus").textContent =
-    "מכין את המנוע לניתוח...";
+  if (line === "readyok") {
+    clearTimeout(loadingTimer);
 
-  document.getElementById("errorDetails").textContent = "";
+    engineReady = true;
 
-  startEngine();
+    document.getElementById("engineStatus").textContent =
+      "Stockfish מוכן לניתוח";
 
-  if (engineReady) {
-    runAnalysis();
+    if (pendingAnalysis) {
+      const request = pendingAnalysis;
+      pendingAnalysis = null;
+      runAnalysis(request);
+    }
+
+    return;
+  }
+
+  if (line.startsWith("info ")) {
+    showInfo(line);
+    return;
+  }
+
+  if (line.startsWith("bestmove ")) {
+    finishEngineAnalysis(line);
   }
 }
 
-function runAnalysis() {
-  if (!engine || !engineReady) return;
+// לחיצה על נתח עמדה
+function analyzePosition() {
+  const request = {
+    fen: game.fen(),
+    turn: game.turn()
+  };
 
-  pendingAnalysis = false;
+  document.getElementById("errorDetails").textContent = "";
+
+  if (!engine) {
+    pendingAnalysis = request;
+    analyzeButton.disabled = true;
+    analyzeButton.textContent = "טוען מנוע...";
+    startEngine();
+    return;
+  }
+
+  if (!engineReady) {
+    pendingAnalysis = request;
+
+    document.getElementById("engineStatus").textContent =
+      "ממתין לטעינת המנוע...";
+
+    return;
+  }
+
+  if (activeAnalysis) {
+    queuedAnalysis = request;
+
+    document.getElementById("engineStatus").textContent =
+      "עוצר את הניתוח הקודם ומתחיל חדש...";
+
+    engine.postMessage("stop");
+    return;
+  }
+
+  runAnalysis(request);
+}
+
+// הפעלת ניתוח
+function runAnalysis(request) {
+  if (!engine || !engineReady || !request) return;
+
+  activeAnalysis = request;
 
   document.getElementById("engineStatus").textContent =
     "מנתח את העמדה...";
@@ -851,13 +918,17 @@ function runAnalysis() {
   document.getElementById("bestMove").textContent = "";
   document.getElementById("depth").textContent = "";
 
-  engine.postMessage("stop");
-  engine.postMessage("position fen " + game.fen());
-  engine.postMessage("go depth 12");
+  analyzeButton.disabled = true;
+  analyzeButton.textContent = "מנתח...";
+
+  engine.postMessage("position fen " + request.fen);
+  engine.postMessage("go depth 14");
 }
 
 // הצגת מידע מ-Stockfish
 function showInfo(line) {
+  if (!activeAnalysis) return;
+
   const depthMatch = line.match(/\bdepth (\d+)/);
   const cpMatch = line.match(/\bscore cp (-?\d+)/);
   const mateMatch = line.match(/\bscore mate (-?\d+)/);
@@ -870,7 +941,7 @@ function showInfo(line) {
   if (cpMatch) {
     let score = Number(cpMatch[1]) / 100;
 
-    if (game.turn() === "b") {
+    if (activeAnalysis.turn === "b") {
       score = -score;
     }
 
@@ -887,7 +958,7 @@ function showInfo(line) {
   if (mateMatch) {
     let mate = Number(mateMatch[1]);
 
-    if (game.turn() === "b") {
+    if (activeAnalysis.turn === "b") {
       mate = -mate;
     }
 
@@ -897,9 +968,34 @@ function showInfo(line) {
   }
 }
 
+// סיום ניתוח והצגת המסע הטוב ביותר
+function finishEngineAnalysis(line) {
+  if (!activeAnalysis) return;
+
+  const completedRequest = activeAnalysis;
+
+  showBestMove(line, completedRequest);
+
+  activeAnalysis = null;
+
+  if (queuedAnalysis) {
+    const nextRequest = queuedAnalysis;
+    queuedAnalysis = null;
+
+    runAnalysis(nextRequest);
+    return;
+  }
+
+  document.getElementById("engineStatus").textContent =
+    "הניתוח הסתיים";
+
+  analyzeButton.disabled = false;
+  analyzeButton.textContent = "נתח עמדה";
+}
+
 // הצגת המסע המומלץ
-function showBestMove(line) {
-  const match = line.match(/^bestmove (\S+)/);
+function showBestMove(line, request) {
+  const match = line.match(/^bestmove\s+(\S+)/);
 
   if (!match || match[1] === "(none)" ||
       match[1] === "0000") {
@@ -909,11 +1005,12 @@ function showBestMove(line) {
   }
 
   const uci = match[1];
+
   const from = uci.substring(0, 2);
   const to = uci.substring(2, 4);
   const promotion = uci.length > 4 ? uci[4] : "q";
 
-  const tempGame = new Chess(game.fen());
+  const tempGame = new Chess(request.fen);
 
   const move = tempGame.move({
     from: from,
@@ -928,6 +1025,7 @@ function showBestMove(line) {
 }
 
 render();
+
 </script>
 
 </body>
