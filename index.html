@@ -17,7 +17,6 @@ body {
   font-family: Arial, sans-serif;
   text-align: center;
 }
-
 h1 { color: #f0c674; }
 
 #board {
@@ -28,7 +27,6 @@ h1 { color: #f0c674; }
   border: 3px solid #555;
   direction: ltr;
 }
-
 .square {
   aspect-ratio: 1;
   display: flex;
@@ -37,9 +35,8 @@ h1 { color: #f0c674; }
   cursor: pointer;
   overflow: hidden;
 }
-
-.light { background: #ffffff; }
-.dark { background: #000000; }
+.light { background: white; }
+.dark { background: black; }
 
 .square img {
   width: 88%;
@@ -48,19 +45,15 @@ h1 { color: #f0c674; }
   pointer-events: none;
   user-select: none;
 }
-
 .white-piece {
   filter: sepia(0.85) saturate(1.4) hue-rotate(350deg)
-    brightness(1.08) drop-shadow(0 1px 2px #000000);
+    brightness(1.08) drop-shadow(0 1px 2px #000);
 }
-
 .black-piece {
   filter: sepia(0.9) saturate(1.8) hue-rotate(350deg)
-    brightness(0.65) drop-shadow(0 1px 2px #ffffff);
+    brightness(0.65) drop-shadow(0 1px 2px white);
 }
-
 .selected { background: #f6e65b !important; }
-
 .target { box-shadow: inset 0 0 0 5px #35d435; }
 
 button {
@@ -73,7 +66,6 @@ button {
   font-weight: bold;
   cursor: pointer;
 }
-
 textarea {
   width: min(90%, 450px);
   height: 90px;
@@ -82,11 +74,7 @@ textarea {
   border-radius: 8px;
   direction: ltr;
 }
-
-#status {
-  margin: 15px;
-  font-size: 18px;
-}
+#status { margin: 15px; font-size: 18px; }
 
 #analysis {
   background: #252a38;
@@ -96,11 +84,14 @@ textarea {
   margin: 20px auto;
   padding: 15px;
   line-height: 1.8;
+  overflow-wrap: anywhere;
 }
-
-#analysis h3 {
-  color: #f0c674;
-  margin-top: 0;
+#analysis h3 { color: #f0c674; margin-top: 0; }
+#errorDetails {
+  color: #ff9999;
+  font-size: 13px;
+  direction: ltr;
+  overflow-wrap: anywhere;
 }
 </style>
 </head>
@@ -125,6 +116,7 @@ textarea {
   <div id="evaluation"></div>
   <div id="bestMove"></div>
   <div id="depth"></div>
+  <div id="errorDetails"></div>
 </div>
 
 <h3>טעינת משחק PGN</h3>
@@ -154,6 +146,7 @@ let targets = [];
 let engine = null;
 let engineReady = false;
 let pendingAnalysis = false;
+let loadingTimer = null;
 
 function render() {
   board.innerHTML = "";
@@ -165,7 +158,6 @@ function render() {
       const piece = position[r][c];
 
       const square = document.createElement("div");
-
       square.className = "square " +
         ((r+c)%2 === 0 ? "light" : "dark");
 
@@ -184,9 +176,13 @@ function render() {
           pieceNames[piece.type] + ".svg";
 
         img.className =
-          piece.color === "w" ? "white-piece" : "black-piece";
+          piece.color === "w"
+            ? "white-piece"
+            : "black-piece";
 
-        img.alt = piece.color === "w" ? "כלי לבן" : "כלי שחור";
+        img.alt = piece.color === "w"
+          ? "כלי לבן"
+          : "כלי שחור";
 
         square.appendChild(img);
       }
@@ -231,7 +227,6 @@ function clickSquare(square) {
 
   if (piece && piece.color === game.turn()) {
     selected = square;
-
     targets = game.moves({
       square: square,
       verbose: true
@@ -262,6 +257,7 @@ function undoMove() {
 
 function loadPGN() {
   const pgn = document.getElementById("pgn").value;
+
   resetGame();
 
   if (!game.load_pgn(pgn)) {
@@ -276,11 +272,30 @@ function clearAnalysis() {
   document.getElementById("evaluation").textContent = "";
   document.getElementById("bestMove").textContent = "";
   document.getElementById("depth").textContent = "";
+  document.getElementById("errorDetails").textContent = "";
 
   document.getElementById("engineStatus").textContent =
     engineReady
       ? "Stockfish מוכן לניתוח"
       : "לחץ על נתח עמדה כדי להפעיל את המנוע";
+}
+
+function showError(message) {
+  clearTimeout(loadingTimer);
+
+  document.getElementById("engineStatus").textContent =
+    "לא הצלחנו להפעיל את Stockfish";
+
+  document.getElementById("errorDetails").textContent =
+    String(message || "שגיאה לא ידועה");
+
+  if (engine) {
+    engine.terminate();
+    engine = null;
+  }
+
+  engineReady = false;
+  pendingAnalysis = false;
 }
 
 function startEngine() {
@@ -289,10 +304,18 @@ function startEngine() {
   document.getElementById("engineStatus").textContent =
     "טוען את Stockfish...";
 
+  document.getElementById("errorDetails").textContent = "";
+
   try {
     engine = new Worker(
       "./stockfish-19-lite-single%20%282%29.js"
     );
+
+    loadingTimer = setTimeout(() => {
+      showError(
+        "לא התקבלה תשובת UCI מהמנוע בתוך 45 שניות. בדוק את טעינת קובץ ה-WASM."
+      );
+    }, 45000);
 
     engine.onmessage = function(event) {
       const line = String(event.data);
@@ -303,6 +326,7 @@ function startEngine() {
       }
 
       if (line === "readyok") {
+        clearTimeout(loadingTimer);
         engineReady = true;
 
         document.getElementById("engineStatus").textContent =
@@ -320,22 +344,25 @@ function startEngine() {
 
       if (line.startsWith("bestmove ")) {
         showBestMove(line);
+        document.getElementById("engineStatus").textContent =
+          "הניתוח הסתיים";
       }
     };
 
     engine.onerror = function(event) {
-      document.getElementById("engineStatus").textContent =
-        "שגיאה בטעינת המנוע. בדוק את שמות הקבצים ואת מיקומם.";
-      console.error("Stockfish error:", event);
+      showError(
+        event.message || event.filename || "שגיאה בטעינת קובץ המנוע"
+      );
+    };
+
+    engine.onmessageerror = function() {
+      showError("התקבלה הודעה לא תקינה מהמנוע");
     };
 
     engine.postMessage("uci");
 
   } catch (error) {
-    document.getElementById("engineStatus").textContent =
-      "לא ניתן להפעיל את המנוע בדפדפן.";
-
-    console.error(error);
+    showError(error.message || error);
   }
 }
 
@@ -343,7 +370,9 @@ function analyzePosition() {
   pendingAnalysis = true;
 
   document.getElementById("engineStatus").textContent =
-    "מפעיל ניתוח...";
+    "מכין את המנוע לניתוח...";
+
+  document.getElementById("errorDetails").textContent = "";
 
   startEngine();
 
@@ -353,7 +382,12 @@ function analyzePosition() {
 }
 
 function runAnalysis() {
+  if (!engine || !engineReady) return;
+
   pendingAnalysis = false;
+
+  document.getElementById("engineStatus").textContent =
+    "מנתח את העמדה...";
 
   document.getElementById("evaluation").textContent =
     "מחשב...";
@@ -383,8 +417,11 @@ function showInfo(line) {
       score = -score;
     }
 
-    const side = score > 0 ? "יתרון ללבן" :
-      score < 0 ? "יתרון לשחור" : "שוויון";
+    const side = score > 0
+      ? "יתרון ללבן"
+      : score < 0
+        ? "יתרון לשחור"
+        : "שוויון";
 
     document.getElementById("evaluation").textContent =
       side + ": " + Math.abs(score).toFixed(2);
