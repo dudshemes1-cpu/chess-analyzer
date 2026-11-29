@@ -2,267 +2,387 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>מנתח השחמט שלי</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מנתח השחמט שלי</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-
-  <style>
-    body {
-      margin: 0;
-      padding: 20px;
-      background: #171923;
-      color: white;
-      font-family: Arial, sans-serif;
-      text-align: center;
-    }
-
-    h1 {
-      color: #f0c674;
-    }
-
-    #board {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      width: min(92vw, 480px);
-      margin: 20px auto;
-      border: 3px solid #555;
-      direction: ltr;
-    }
-
-    .square {
-      aspect-ratio: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      overflow: hidden;
-    }
-
-    /* צבעי הלוח */
-    .light {
-      background: #ffffff;
-    }
-
-    .dark {
-      background: #000000;
-    }
-
-    /* תמונות הכלים */
-    .square img {
-      width: 88%;
-      height: 88%;
-      object-fit: contain;
-      pointer-events: none;
-      user-select: none;
-    }
-
-    /* כלים לבנים - צבע שנהב */
-    .white-piece {
-      filter:
-        sepia(0.85)
-        saturate(1.4)
-        hue-rotate(350deg)
-        brightness(1.08);
-      drop-shadow: 0 1px 2px #000000;
-    }
-
-    /* כלים שחורים - צבע עץ אגוז */
-    .black-piece {
-      filter:
-        sepia(0.9)
-        saturate(1.8)
-        hue-rotate(350deg)
-        brightness(0.65)
-        drop-shadow(0 1px 2px #ffffff);
-    }
-
-    .selected {
-      background: #f6e65b !important;
-    }
-
-    .target {
-      box-shadow: inset 0 0 0 5px #35d435;
-    }
-
-    button {
-      padding: 12px 18px;
-      margin: 5px;
-      border: 0;
-      border-radius: 8px;
-      background: #e0ad55;
-      color: #171923;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    textarea {
-      width: min(90%, 450px);
-      height: 90px;
-      margin: 10px;
-      padding: 10px;
-      border-radius: 8px;
-      direction: ltr;
-    }
-
-    #status {
-      margin: 15px;
-      font-size: 18px;
-    }
-  </style>
+<style>
+body {
+  margin: 0;
+  padding: 20px;
+  background: #171923;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+h1 { color: #f0c674; }
+#board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: min(92vw, 480px);
+  margin: 20px auto;
+  border: 3px solid #555;
+  direction: ltr;
+}
+.square {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+.light { background: #ffffff; }
+.dark { background: #000000; }
+.square img {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+.white-piece {
+  filter: sepia(0.85) saturate(1.4) hue-rotate(350deg) brightness(1.08)
+    drop-shadow(0 1px 2px #000000);
+}
+.black-piece {
+  filter: sepia(0.9) saturate(1.8) hue-rotate(350deg) brightness(0.65)
+    drop-shadow(0 1px 2px #ffffff);
+}
+.selected { background: #f6e65b !important; }
+.target { box-shadow: inset 0 0 0 5px #35d435; }
+button {
+  padding: 12px 18px;
+  margin: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: #e0ad55;
+  color: #171923;
+  font-weight: bold;
+  cursor: pointer;
+}
+textarea {
+  width: min(90%, 450px);
+  height: 90px;
+  margin: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  direction: ltr;
+}
+#status { margin: 15px; font-size: 18px; }
+#analysis {
+  background: #252a38;
+  border: 1px solid #555;
+  border-radius: 10px;
+  max-width: 450px;
+  margin: 20px auto;
+  padding: 15px;
+  line-height: 1.8;
+}
+#analysis h3 { color: #f0c674; margin-top: 0; }
+</style>
 </head>
 
 <body>
-  <h1>♟ מנתח השחמט שלי</h1>
-  <p>לוח שחמט אינטראקטיבי</p>
+<h1>♟ מנתח השחמט שלי</h1>
+<p>לוח שחמט אינטראקטיבי</p>
 
-  <div id="status">תור הלבן</div>
-  <div id="board"></div>
+<div id="status">תור הלבן</div>
+<div id="board"></div>
 
-  <button onclick="resetGame()">משחק חדש</button>
-  <button onclick="undoMove()">ביטול מסע</button>
+<button onclick="resetGame()">משחק חדש</button>
+<button onclick="undoMove()">ביטול מסע</button>
 
-  <h3>טעינת משחק PGN</h3>
-  <textarea id="pgn" placeholder="הדבק כאן משחק PGN"></textarea>
-  <br>
-  <button onclick="loadPGN()">טען משחק</button>
+<h3>ניתוח Stockfish</h3>
+<button onclick="analyzePosition()">נתח עמדה</button>
+<div id="analysis">
+  <h3>Stockfish</h3>
+  <div id="engineStatus">המנוע עדיין לא הופעל</div>
+  <div id="evaluation"></div>
+  <div id="bestMove"></div>
+  <div id="depth"></div>
+</div>
 
-  <script>
-    const game = new Chess();
-    const board = document.getElementById("board");
+<h3>טעינת משחק PGN</h3>
+<textarea id="pgn" placeholder="הדבק כאן משחק PGN"></textarea>
+<br>
+<button onclick="loadPGN()">טען משחק</button>
 
-    const pieceNames = {
-      k: "K",
-      q: "Q",
-      r: "R",
-      b: "B",
-      n: "N",
-      p: "P"
+<script>
+const game = new Chess();
+const board = document.getElementById("board");
+
+const pieceNames = {
+  k: "K", q: "Q", r: "R",
+  b: "B", n: "N", p: "P"
+};
+
+const pieceURL =
+  "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/";
+
+let selected = null;
+let targets = [];
+
+let engine = null;
+let engineReady = false;
+let pendingAnalysis = false;
+
+function render() {
+  board.innerHTML = "";
+  const position = game.board();
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const squareName = "abcdefgh"[c] + (8-r);
+      const piece = position[r][c];
+
+      const square = document.createElement("div");
+      square.className = "square " +
+        ((r+c)%2 === 0 ? "light" : "dark");
+
+      if (selected === squareName) {
+        square.classList.add("selected");
+      }
+
+      if (targets.includes(squareName)) {
+        square.classList.add("target");
+      }
+
+      if (piece) {
+        const img = document.createElement("img");
+        img.src = pieceURL + piece.color + pieceNames[piece.type] + ".svg";
+        img.className =
+          piece.color === "w" ? "white-piece" : "black-piece";
+        img.alt = piece.color === "w" ? "כלי לבן" : "כלי שחור";
+        square.appendChild(img);
+      }
+
+      square.onclick = () => clickSquare(squareName);
+      board.appendChild(square);
+    }
+  }
+
+  const turn = game.turn() === "w" ? "הלבן" : "השחור";
+  let message = "תור " + turn;
+
+  if (game.in_checkmate()) {
+    message = "מט! המשחק הסתיים.";
+  } else if (game.in_draw()) {
+    message = "תיקו!";
+  } else if (game.in_check()) {
+    message += " – שח!";
+  }
+
+  document.getElementById("status").textContent = message;
+}
+
+function clickSquare(square) {
+  if (selected) {
+    const move = game.move({
+      from: selected,
+      to: square,
+      promotion: "q"
+    });
+
+    if (move) {
+      selected = null;
+      targets = [];
+      render();
+      return;
+    }
+  }
+
+  const piece = game.get(square);
+
+  if (piece && piece.color === game.turn()) {
+    selected = square;
+    targets = game.moves({
+      square: square,
+      verbose: true
+    }).map(move => move.to);
+  } else {
+    selected = null;
+    targets = [];
+  }
+
+  render();
+}
+
+function resetGame() {
+  game.reset();
+  selected = null;
+  targets = [];
+  render();
+  clearAnalysis();
+}
+
+function undoMove() {
+  game.undo();
+  selected = null;
+  targets = [];
+  render();
+  clearAnalysis();
+}
+
+function loadPGN() {
+  const pgn = document.getElementById("pgn").value;
+  resetGame();
+
+  if (!game.load_pgn(pgn)) {
+    alert("לא הצלחתי לטעון את המשחק. בדוק את קובץ ה-PGN.");
+  }
+
+  render();
+}
+
+function clearAnalysis() {
+  document.getElementById("evaluation").textContent = "";
+  document.getElementById("bestMove").textContent = "";
+  document.getElementById("depth").textContent = "";
+  document.getElementById("engineStatus").textContent =
+    "העמדה השתנתה. לחץ על נתח עמדה.";
+}
+
+function startEngine() {
+  if (engine) return;
+
+  document.getElementById("engineStatus").textContent =
+    "טוען את Stockfish...";
+
+  try {
+    engine = new Worker("stockfish-19-lite-single.js");
+
+    engine.onmessage = function(event) {
+      const line = String(event.data);
+
+      if (line === "uciok") {
+        engine.postMessage("isready");
+        return;
+      }
+
+      if (line === "readyok") {
+        engineReady = true;
+        document.getElementById("engineStatus").textContent =
+          "Stockfish מוכן לניתוח";
+
+        if (pendingAnalysis) {
+          runAnalysis();
+        }
+        return;
+      }
+
+      if (line.startsWith("info ")) {
+        showInfo(line);
+      }
+
+      if (line.startsWith("bestmove ")) {
+        showBestMove(line);
+      }
     };
 
-    const pieceURL =
-      "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/";
+    engine.onerror = function() {
+      document.getElementById("engineStatus").textContent =
+        "שגיאה בטעינת Stockfish. בדוק ששני קובצי המנוע נמצאים באתר.";
+    };
 
-    let selected = null;
-    let targets = [];
+    engine.postMessage("uci");
 
-    function render() {
-      board.innerHTML = "";
-      const position = game.board();
+  } catch (error) {
+    document.getElementById("engineStatus").textContent =
+      "לא ניתן להפעיל את המנוע בדפדפן.";
+  }
+}
 
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const squareName = "abcdefgh"[c] + (8-r);
-          const piece = position[r][c];
+function analyzePosition() {
+  pendingAnalysis = true;
 
-          const square = document.createElement("div");
+  document.getElementById("engineStatus").textContent =
+    "מפעיל ניתוח...";
 
-          square.className = "square " +
-            ((r+c)%2 === 0 ? "light" : "dark");
+  startEngine();
 
-          if (selected === squareName) {
-            square.classList.add("selected");
-          }
+  if (engineReady) {
+    runAnalysis();
+  }
+}
 
-          if (targets.includes(squareName)) {
-            square.classList.add("target");
-          }
+function runAnalysis() {
+  pendingAnalysis = false;
 
-          if (piece) {
-            const img = document.createElement("img");
+  document.getElementById("evaluation").textContent =
+    "מחשב...";
+  document.getElementById("bestMove").textContent = "";
 
-            const color = piece.color;
-            const name = pieceNames[piece.type];
+  engine.postMessage("stop");
+  engine.postMessage("position fen " + game.fen());
+  engine.postMessage("go depth 12");
+}
 
-            img.src = pieceURL + color + name + ".svg";
+function showInfo(line) {
+  const depthMatch = line.match(/\bdepth (\d+)/);
+  const cpMatch = line.match(/\bscore cp (-?\d+)/);
+  const mateMatch = line.match(/\bscore mate (-?\d+)/);
 
-            img.className =
-              color === "w" ? "white-piece" : "black-piece";
+  if (depthMatch) {
+    document.getElementById("depth").textContent =
+      "עומק ניתוח: " + depthMatch[1];
+  }
 
-            img.alt = color === "w" ? "כלי לבן" : "כלי שחור";
+  if (cpMatch) {
+    let score = Number(cpMatch[1]) / 100;
 
-            square.appendChild(img);
-          }
-
-          square.onclick = () => clickSquare(squareName);
-          board.appendChild(square);
-        }
-      }
-
-      const turn = game.turn() === "w" ? "הלבן" : "השחור";
-      let message = "תור " + turn;
-
-      if (game.in_checkmate()) {
-        message = "מט! המשחק הסתיים.";
-      } else if (game.in_draw()) {
-        message = "תיקו!";
-      } else if (game.in_check()) {
-        message += " – שח!";
-      }
-
-      document.getElementById("status").textContent = message;
+    if (game.turn() === "b") {
+      score = -score;
     }
 
-    function clickSquare(square) {
-      if (selected) {
-        const move = game.move({
-          from: selected,
-          to: square,
-          promotion: "q"
-        });
+    const side = score > 0 ? "יתרון ללבן" :
+      score < 0 ? "יתרון לשחור" : "שוויון";
 
-        if (move) {
-          selected = null;
-          targets = [];
-          render();
-          return;
-        }
-      }
+    document.getElementById("evaluation").textContent =
+      side + ": " + Math.abs(score).toFixed(2);
+  }
 
-      const piece = game.get(square);
+  if (mateMatch) {
+    let mate = Number(mateMatch[1]);
 
-      if (piece && piece.color === game.turn()) {
-        selected = square;
-
-        targets = game.moves({
-          square: square,
-          verbose: true
-        }).map(move => move.to);
-      } else {
-        selected = null;
-        targets = [];
-      }
-
-      render();
+    if (game.turn() === "b") {
+      mate = -mate;
     }
 
-    function resetGame() {
-      game.reset();
-      selected = null;
-      targets = [];
-      render();
-    }
+    document.getElementById("evaluation").textContent =
+      "מט בעוד " + Math.abs(mate) + " מסעים – " +
+      (mate > 0 ? "לבן" : "שחור");
+  }
+}
 
-    function undoMove() {
-      game.undo();
-      selected = null;
-      targets = [];
-      render();
-    }
+function showBestMove(line) {
+  const match = line.match(/^bestmove (\S+)/);
 
-    function loadPGN() {
-      const pgn = document.getElementById("pgn").value;
-      resetGame();
+  if (!match || match[1] === "(none)" || match[1] === "0000") {
+    document.getElementById("bestMove").textContent =
+      "לא נמצא מסע אפשרי";
+    return;
+  }
 
-      if (!game.load_pgn(pgn)) {
-        alert("לא הצלחתי לטעון את המשחק. בדוק את קובץ ה-PGN.");
-      }
+  const uci = match[1];
+  const from = uci.substring(0, 2);
+  const to = uci.substring(2, 4);
+  const promotion = uci.length > 4 ? uci[4] : "q";
 
-      render();
-    }
+  const tempGame = new Chess(game.fen());
+  const move = tempGame.move({
+    from: from,
+    to: to,
+    promotion: promotion
+  });
 
-    render();
-  </script>
+  document.getElementById("bestMove").textContent =
+    move ? "המסע המומלץ: " + move.san :
+    "המסע המומלץ: " + from + " → " + to;
+}
+
+render();
+</script>
 </body>
 </html>
