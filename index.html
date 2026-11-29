@@ -9,13 +9,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
 <style>
-:root {
-  --light-square: #eeeeee;
-  --dark-square: #777777;
-  --white-piece: #f5f1e8;
-  --black-piece: #252525;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -52,12 +45,13 @@ h1, h2, h3 {
   overflow: hidden;
 }
 
+/* צבעי הלוח המקוריים */
 .light {
-  background: var(--light-square);
+  background: #ffffff;
 }
 
 .dark {
-  background: var(--dark-square);
+  background: #000000;
 }
 
 /* כלי שחמט */
@@ -65,17 +59,23 @@ h1, h2, h3 {
   width: 88%;
   height: 88%;
   background-color: var(--piece-color);
+
   -webkit-mask-image: var(--piece-image);
   mask-image: var(--piece-image);
+
   -webkit-mask-size: contain;
   mask-size: contain;
+
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+
   -webkit-mask-position: center;
   mask-position: center;
+
   filter:
     drop-shadow(0 1px 2px #000)
     drop-shadow(0 0 1px #fff);
+
   pointer-events: none;
 }
 
@@ -84,23 +84,25 @@ h1, h2, h3 {
   background: #f6e65b !important;
 }
 
-/* מהלך למשבצת פנויה: נקודה אפורה */
-.target::after {
+/* נקודת מהלך במשבצת פנויה */
+.target-dot::after {
   content: "";
   position: absolute;
-  width: 17%;
-  height: 17%;
+  width: 22%;
+  height: 22%;
   border-radius: 50%;
-  background: rgba(90, 90, 90, 0.65);
+  background: rgba(100, 100, 100, 0.7);
   pointer-events: none;
 }
 
-/* אכילת כלי: טבעת אפורה */
+/* טבעת אכילה שנוגעת בכל צלעות המשבצת */
 .capture-target::after {
   content: "";
   position: absolute;
-  inset: 3px;
-  border: 4px solid rgba(90, 90, 90, 0.7);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 4px solid rgba(100, 100, 100, 0.75);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -165,16 +167,18 @@ input[type="color"] {
   cursor: pointer;
 }
 
+input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: #e0ad55;
+}
+
 select {
   padding: 9px;
   border-radius: 7px;
   background: #eee;
   color: #171923;
   max-width: 170px;
-}
-
-#analysis {
-  overflow-wrap: anywhere;
 }
 
 #errorDetails {
@@ -198,21 +202,9 @@ select {
 <button onclick="resetGame()">משחק חדש</button>
 <button onclick="undoMove()">ביטול מסע</button>
 
-<!-- התאמה אישית -->
+<!-- הגדרות -->
 <div class="panel">
-  <h3>🎨 עיצוב הלוח והכלים</h3>
-
-  <div class="setting">
-    <label for="lightColor">צבע משבצות בהירות</label>
-    <input type="color" id="lightColor" value="#eeeeee">
-  </div>
-
-  <div class="setting">
-    <label for="darkColor">צבע משבצות כהות</label>
-    <input type="color" id="darkColor" value="#777777">
-  </div>
-
-  <hr>
+  <h3>🎨 עיצוב הכלים</h3>
 
   <div class="setting">
     <label for="whiteColor">צבע הכלים הלבנים</label>
@@ -234,6 +226,15 @@ select {
       <option value="alpha">אלפא</option>
       <option value="california">קליפורניה</option>
     </select>
+  </div>
+
+  <hr>
+
+  <h3>הצגת מהלכים אפשריים</h3>
+
+  <div class="setting">
+    <label for="showMoves">הצג סימון של מהלכים אפשריים</label>
+    <input type="checkbox" id="showMoves" checked>
   </div>
 
   <button onclick="resetDesign()">החזר עיצוב מקורי</button>
@@ -261,6 +262,7 @@ select {
 <button onclick="loadPGN()">טען משחק</button>
 
 <script>
+
 /* =========================
    הגדרות המשחק
 ========================= */
@@ -293,16 +295,15 @@ let loadingTimer = null;
 let analysisTurn = "w";
 
 /* =========================
-   התאמה אישית ושמירה
+   שמירת הגדרות
 ========================= */
 
 function saveDesign() {
   const design = {
-    light: document.getElementById("lightColor").value,
-    dark: document.getElementById("darkColor").value,
     white: document.getElementById("whiteColor").value,
     black: document.getElementById("blackColor").value,
-    style: document.getElementById("pieceStyle").value
+    style: document.getElementById("pieceStyle").value,
+    showMoves: document.getElementById("showMoves").checked
   };
 
   try {
@@ -312,16 +313,6 @@ function saveDesign() {
 
 function applyDesign() {
   const root = document.documentElement;
-
-  root.style.setProperty(
-    "--light-square",
-    document.getElementById("lightColor").value
-  );
-
-  root.style.setProperty(
-    "--dark-square",
-    document.getElementById("darkColor").value
-  );
 
   root.style.setProperty(
     "--white-piece",
@@ -347,14 +338,6 @@ function loadDesign() {
 
     const design = JSON.parse(saved);
 
-    if (design.light) {
-      document.getElementById("lightColor").value = design.light;
-    }
-
-    if (design.dark) {
-      document.getElementById("darkColor").value = design.dark;
-    }
-
     if (design.white) {
       document.getElementById("whiteColor").value = design.white;
     }
@@ -364,28 +347,34 @@ function loadDesign() {
     }
 
     const styles = [
-      "cburnett", "merida", "alpha", "california"
+      "cburnett",
+      "merida",
+      "alpha",
+      "california"
     ];
 
     if (styles.includes(design.style)) {
       document.getElementById("pieceStyle").value = design.style;
     }
+
+    if (typeof design.showMoves === "boolean") {
+      document.getElementById("showMoves").checked =
+        design.showMoves;
+    }
+
   } catch (e) {}
 }
 
 function resetDesign() {
-  document.getElementById("lightColor").value = "#eeeeee";
-  document.getElementById("darkColor").value = "#777777";
   document.getElementById("whiteColor").value = "#f5f1e8";
   document.getElementById("blackColor").value = "#252525";
   document.getElementById("pieceStyle").value = "cburnett";
+  document.getElementById("showMoves").checked = true;
 
   applyDesign();
 }
 
 [
-  "lightColor",
-  "darkColor",
   "whiteColor",
   "blackColor",
   "pieceStyle"
@@ -393,6 +382,14 @@ function resetDesign() {
   document.getElementById(id).addEventListener("input", applyDesign);
   document.getElementById(id).addEventListener("change", applyDesign);
 });
+
+document.getElementById("showMoves").addEventListener(
+  "change",
+  function() {
+    saveDesign();
+    render();
+  }
+);
 
 /* =========================
    ציור הלוח
@@ -402,6 +399,7 @@ function render() {
   board.innerHTML = "";
 
   const position = game.board();
+  const showMoves = document.getElementById("showMoves").checked;
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -418,11 +416,11 @@ function render() {
         square.classList.add("selected");
       }
 
-      if (targets.includes(squareName)) {
-        square.classList.add("target");
-
+      if (showMoves && targets.includes(squareName)) {
         if (piece) {
           square.classList.add("capture-target");
+        } else {
+          square.classList.add("target-dot");
         }
       }
 
