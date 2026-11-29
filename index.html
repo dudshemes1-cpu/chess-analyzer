@@ -18,7 +18,9 @@
       text-align: center;
     }
 
-    h1 { color: #f0c674; }
+    h1 {
+      color: #f0c674;
+    }
 
     #board {
       display: grid;
@@ -38,15 +40,42 @@
       overflow: hidden;
     }
 
-    .light { background: #ffffff; }
-    .dark { background: #000000; }
+    /* צבעי הלוח */
+    .light {
+      background: #ffffff;
+    }
 
+    .dark {
+      background: #000000;
+    }
+
+    /* תמונות הכלים */
     .square img {
       width: 88%;
       height: 88%;
       object-fit: contain;
       pointer-events: none;
       user-select: none;
+    }
+
+    /* כלים לבנים - צבע שנהב */
+    .white-piece {
+      filter:
+        sepia(0.85)
+        saturate(1.4)
+        hue-rotate(350deg)
+        brightness(1.08);
+      drop-shadow: 0 1px 2px #000000;
+    }
+
+    /* כלים שחורים - צבע עץ אגוז */
+    .black-piece {
+      filter:
+        sepia(0.9)
+        saturate(1.8)
+        hue-rotate(350deg)
+        brightness(0.65)
+        drop-shadow(0 1px 2px #ffffff);
     }
 
     .selected {
@@ -99,10 +128,6 @@
   <br>
   <button onclick="loadPGN()">טען משחק</button>
 
-  <p style="font-size:12px;color:#aaa">
-    כלי השחמט: Cburnett
-  </p>
-
   <script>
     const game = new Chess();
     const board = document.getElementById("board");
@@ -117,7 +142,7 @@
     };
 
     const pieceURL =
-      "https://chess-cdn.cybercla.dev/pieces/lichess/cburnett/";
+      "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/";
 
     let selected = null;
     let targets = [];
@@ -151,7 +176,11 @@
             const name = pieceNames[piece.type];
 
             img.src = pieceURL + color + name + ".svg";
-            img.alt = piece.color === "w" ? "כלי לבן" : "כלי שחור";
+
+            img.className =
+              color === "w" ? "white-piece" : "black-piece";
+
+            img.alt = color === "w" ? "כלי לבן" : "כלי שחור";
 
             square.appendChild(img);
           }
