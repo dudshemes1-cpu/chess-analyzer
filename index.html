@@ -430,8 +430,7 @@ function getAnimationPath(from, to, pieceType, startRect, endRect) {
   const deltaX = endX - startX;
   const deltaY = endY - startY;
 
-  // רוב הכלים נעים בקו רציף בין המשבצות.
-  // הסוס מקבל מסלול בצורת L.
+  // מסלול בצורת L עבור סוס
   if (pieceType === "n") {
     return [
       { transform: "translate(0px, 0px)" },
@@ -513,7 +512,7 @@ function animatePiece(from, to, originalImage, startRect, pieceType) {
     const animation = movingImage.animate(
       keyframes,
       {
-        duration: 350,
+        duration: 800,
         easing: "ease-in-out",
         fill: "forwards"
       }
@@ -528,7 +527,7 @@ function animatePiece(from, to, originalImage, startRect, pieceType) {
       (endRect.left - startRect.left) + "px, " +
       (endRect.top - startRect.top) + "px)";
 
-    setTimeout(finish, 350);
+    setTimeout(finish, 800);
   }
 }
 
@@ -558,7 +557,6 @@ function makeMove(from, to, promotion) {
     ? sourceSquare.querySelector("img")
     : null;
 
-  // שומרים את מיקום הכלי לפני שינוי הלוח.
   const startRect = originalImage
     ? originalImage.getBoundingClientRect()
     : null;
