@@ -9,22 +9,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
 <style>
-* {
-  box-sizing: border-box;
-}
-
 body {
   margin: 0;
-  padding: 16px;
+  padding: 20px;
   background: #171923;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
 }
-
-h1, h2, h3 {
-  color: #f0c674;
-}
+h1 { color: #f0c674; }
 
 #board {
   display: grid;
@@ -34,77 +27,78 @@ h1, h2, h3 {
   border: 3px solid #555;
   direction: ltr;
 }
-
 .square {
   aspect-ratio: 1;
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   overflow: hidden;
+  position: relative;
 }
+.light { background: white; }
+.dark { background: black; }
 
-/* צבעי הלוח המקוריים */
-.light {
-  background: #ffffff;
-}
-
-.dark {
-  background: #000000;
-}
-
-/* כלי שחמט */
-.piece {
+.square img {
   width: 88%;
   height: 88%;
-  background-color: var(--piece-color);
-
-  -webkit-mask-image: var(--piece-image);
-  mask-image: var(--piece-image);
-
-  -webkit-mask-size: contain;
-  mask-size: contain;
-
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-
-  -webkit-mask-position: center;
-  mask-position: center;
-
-  filter:
-    drop-shadow(0 1px 2px #000)
-    drop-shadow(0 0 1px #fff);
-
+  object-fit: contain;
   pointer-events: none;
+  user-select: none;
+  position: relative;
+  z-index: 1;
 }
-
-/* בחירת כלי */
-.selected {
-  background: #f6e65b !important;
+.white-piece {
+  filter: sepia(0.85) saturate(1.4) hue-rotate(350deg)
+    brightness(1.08) drop-shadow(0 1px 2px #000);
 }
+.black-piece {
+  filter: sepia(0.9) saturate(1.8) hue-rotate(350deg)
+    brightness(0.65) drop-shadow(0 1px 2px white);
+}
+.selected { background: #f6e65b !important; }
 
-/* נקודת מהלך במשבצת פנויה */
+/* נקודה אפורה למהלך למשבצת ריקה */
 .target-dot::after {
   content: "";
   position: absolute;
-  width: 22%;
-  height: 22%;
+  width: 26%;
+  height: 26%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: rgba(100, 100, 100, 0.7);
+  background: rgba(100, 100, 100, 0.75);
   pointer-events: none;
+  z-index: 2;
 }
 
-/* טבעת אכילה שנוגעת בכל צלעות המשבצת */
+/* מעגל אפור גדול למהלך שבו אוכלים כלי */
 .capture-target::after {
   content: "";
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  border: 4px solid rgba(100, 100, 100, 0.75);
+  box-sizing: border-box;
+  border: 4px solid rgba(100, 100, 100, 0.8);
   border-radius: 50%;
   pointer-events: none;
+  z-index: 2;
+}
+
+#moveSettings {
+  margin: 10px auto;
+  font-size: 15px;
+}
+#moveSettings label {
+  cursor: pointer;
+}
+#showMoves {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  cursor: pointer;
 }
 
 button {
@@ -117,11 +111,6 @@ button {
   font-weight: bold;
   cursor: pointer;
 }
-
-button:active {
-  transform: scale(0.97);
-}
-
 textarea {
   width: min(90%, 450px);
   height: 90px;
@@ -130,57 +119,19 @@ textarea {
   border-radius: 8px;
   direction: ltr;
 }
+#status { margin: 15px; font-size: 18px; }
 
-#status {
-  margin: 15px;
-  font-size: 18px;
-}
-
-.panel {
+#analysis {
   background: #252a38;
   border: 1px solid #555;
   border-radius: 10px;
-  max-width: 480px;
+  max-width: 450px;
   margin: 20px auto;
   padding: 15px;
   line-height: 1.8;
+  overflow-wrap: anywhere;
 }
-
-.panel h3 {
-  margin-top: 0;
-}
-
-.setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 0;
-  text-align: right;
-}
-
-input[type="color"] {
-  width: 55px;
-  height: 38px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-input[type="checkbox"] {
-  width: 22px;
-  height: 22px;
-  accent-color: #e0ad55;
-}
-
-select {
-  padding: 9px;
-  border-radius: 7px;
-  background: #eee;
-  color: #171923;
-  max-width: 170px;
-}
-
+#analysis h3 { color: #f0c674; margin-top: 0; }
 #errorDetails {
   color: #ff9999;
   font-size: 13px;
@@ -196,56 +147,22 @@ select {
 <p>לוח שחמט אינטראקטיבי</p>
 
 <div id="status">תור הלבן</div>
-
 <div id="board"></div>
+
+<div id="moveSettings">
+  <label>
+    <input type="checkbox" id="showMoves" checked>
+    הצג סימון של מהלכים אפשריים
+  </label>
+</div>
 
 <button onclick="resetGame()">משחק חדש</button>
 <button onclick="undoMove()">ביטול מסע</button>
 
-<!-- הגדרות -->
-<div class="panel">
-  <h3>🎨 עיצוב הכלים</h3>
-
-  <div class="setting">
-    <label for="whiteColor">צבע הכלים הלבנים</label>
-    <input type="color" id="whiteColor" value="#f5f1e8">
-  </div>
-
-  <div class="setting">
-    <label for="blackColor">צבע הכלים השחורים</label>
-    <input type="color" id="blackColor" value="#252525">
-  </div>
-
-  <hr>
-
-  <div class="setting">
-    <label for="pieceStyle">סגנון כלי השחמט</label>
-    <select id="pieceStyle">
-      <option value="cburnett">קלאסי</option>
-      <option value="merida">מרידה</option>
-      <option value="alpha">אלפא</option>
-      <option value="california">קליפורניה</option>
-    </select>
-  </div>
-
-  <hr>
-
-  <h3>הצגת מהלכים אפשריים</h3>
-
-  <div class="setting">
-    <label for="showMoves">הצג סימון של מהלכים אפשריים</label>
-    <input type="checkbox" id="showMoves" checked>
-  </div>
-
-  <button onclick="resetDesign()">החזר עיצוב מקורי</button>
-</div>
-
-<!-- ניתוח -->
 <h3>ניתוח Stockfish</h3>
-
 <button onclick="analyzePosition()">נתח עמדה</button>
 
-<div class="panel" id="analysis">
+<div id="analysis">
   <h3>Stockfish</h3>
   <div id="engineStatus">המנוע עדיין לא הופעל</div>
   <div id="evaluation"></div>
@@ -254,21 +171,15 @@ select {
   <div id="errorDetails"></div>
 </div>
 
-<!-- PGN -->
 <h3>טעינת משחק PGN</h3>
-
 <textarea id="pgn" placeholder="הדבק כאן משחק PGN"></textarea>
 <br>
 <button onclick="loadPGN()">טען משחק</button>
 
 <script>
-
-/* =========================
-   הגדרות המשחק
-========================= */
-
 const game = new Chess();
 const board = document.getElementById("board");
+const showMovesCheckbox = document.getElementById("showMoves");
 
 const pieceNames = {
   k: "K",
@@ -279,10 +190,8 @@ const pieceNames = {
   p: "P"
 };
 
-const pieceBaseURL =
-  "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/";
-
-let pieceStyle = "cburnett";
+const pieceURL =
+  "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/";
 
 let selected = null;
 let targets = [];
@@ -292,123 +201,20 @@ let engineReady = false;
 let pendingAnalysis = false;
 let loadingTimer = null;
 
-let analysisTurn = "w";
-
-/* =========================
-   שמירת הגדרות
-========================= */
-
-function saveDesign() {
-  const design = {
-    white: document.getElementById("whiteColor").value,
-    black: document.getElementById("blackColor").value,
-    style: document.getElementById("pieceStyle").value,
-    showMoves: document.getElementById("showMoves").checked
-  };
-
-  try {
-    localStorage.setItem("chessDesign", JSON.stringify(design));
-  } catch (e) {}
-}
-
-function applyDesign() {
-  const root = document.documentElement;
-
-  root.style.setProperty(
-    "--white-piece",
-    document.getElementById("whiteColor").value
-  );
-
-  root.style.setProperty(
-    "--black-piece",
-    document.getElementById("blackColor").value
-  );
-
-  pieceStyle = document.getElementById("pieceStyle").value;
-
-  saveDesign();
-  render();
-}
-
-function loadDesign() {
-  try {
-    const saved = localStorage.getItem("chessDesign");
-
-    if (!saved) return;
-
-    const design = JSON.parse(saved);
-
-    if (design.white) {
-      document.getElementById("whiteColor").value = design.white;
-    }
-
-    if (design.black) {
-      document.getElementById("blackColor").value = design.black;
-    }
-
-    const styles = [
-      "cburnett",
-      "merida",
-      "alpha",
-      "california"
-    ];
-
-    if (styles.includes(design.style)) {
-      document.getElementById("pieceStyle").value = design.style;
-    }
-
-    if (typeof design.showMoves === "boolean") {
-      document.getElementById("showMoves").checked =
-        design.showMoves;
-    }
-
-  } catch (e) {}
-}
-
-function resetDesign() {
-  document.getElementById("whiteColor").value = "#f5f1e8";
-  document.getElementById("blackColor").value = "#252525";
-  document.getElementById("pieceStyle").value = "cburnett";
-  document.getElementById("showMoves").checked = true;
-
-  applyDesign();
-}
-
-[
-  "whiteColor",
-  "blackColor",
-  "pieceStyle"
-].forEach(id => {
-  document.getElementById(id).addEventListener("input", applyDesign);
-  document.getElementById(id).addEventListener("change", applyDesign);
-});
-
-document.getElementById("showMoves").addEventListener(
-  "change",
-  function() {
-    saveDesign();
-    render();
-  }
-);
-
-/* =========================
-   ציור הלוח
-========================= */
+// הצגה או הסתרה של סימוני המהלכים
+showMovesCheckbox.addEventListener("change", render);
 
 function render() {
   board.innerHTML = "";
-
   const position = game.board();
-  const showMoves = document.getElementById("showMoves").checked;
+  const showMoves = showMovesCheckbox.checked;
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
-
       const squareName = "abcdefgh"[c] + (8-r);
       const piece = position[r][c];
 
       const square = document.createElement("div");
-
       square.className = "square " +
         ((r+c)%2 === 0 ? "light" : "dark");
 
@@ -416,56 +222,45 @@ function render() {
         square.classList.add("selected");
       }
 
-      if (showMoves && targets.includes(squareName)) {
-        if (piece) {
-          square.classList.add("capture-target");
-        } else {
-          square.classList.add("target-dot");
+      // הצגת סימון המהלך רק אם האפשרות מופעלת
+      if (showMoves) {
+        const target = targets.find(
+          move => move.to === squareName
+        );
+
+        if (target) {
+          if (target.capture) {
+            square.classList.add("capture-target");
+          } else {
+            square.classList.add("target-dot");
+          }
         }
       }
 
       if (piece) {
-        const pieceElement = document.createElement("div");
+        const img = document.createElement("img");
 
-        pieceElement.className = "piece";
+        img.src = pieceURL + piece.color +
+          pieceNames[piece.type] + ".svg";
 
-        const colorVariable =
+        img.className =
           piece.color === "w"
-            ? "var(--white-piece)"
-            : "var(--black-piece)";
+            ? "white-piece"
+            : "black-piece";
 
-        const imageURL =
-          pieceBaseURL +
-          pieceStyle + "/" +
-          piece.color +
-          pieceNames[piece.type] +
-          ".svg";
+        img.alt = piece.color === "w"
+          ? "כלי לבן"
+          : "כלי שחור";
 
-        pieceElement.style.setProperty(
-          "--piece-color",
-          colorVariable
-        );
-
-        pieceElement.style.setProperty(
-          "--piece-image",
-          'url("' + imageURL + '")'
-        );
-
-        square.appendChild(pieceElement);
+        square.appendChild(img);
       }
 
       square.onclick = () => clickSquare(squareName);
-
       board.appendChild(square);
     }
   }
 
-  updateStatus();
-}
-
-function updateStatus() {
   const turn = game.turn() === "w" ? "הלבן" : "השחור";
-
   let message = "תור " + turn;
 
   if (game.in_checkmate()) {
@@ -479,12 +274,7 @@ function updateStatus() {
   document.getElementById("status").textContent = message;
 }
 
-/* =========================
-   תנועת כלים
-========================= */
-
 function clickSquare(square) {
-
   if (selected) {
     const move = game.move({
       from: selected,
@@ -495,7 +285,6 @@ function clickSquare(square) {
     if (move) {
       selected = null;
       targets = [];
-
       render();
       clearAnalysis();
       return;
@@ -512,7 +301,11 @@ function clickSquare(square) {
       verbose: true
     });
 
-    targets = legalMoves.map(move => move.to);
+    targets = legalMoves.map(move => ({
+      to: move.to,
+      capture: move.flags.includes("c") ||
+               move.flags.includes("e")
+    }));
 
   } else {
     selected = null;
@@ -522,26 +315,18 @@ function clickSquare(square) {
   render();
 }
 
-/* =========================
-   כפתורי משחק
-========================= */
-
 function resetGame() {
   game.reset();
-
   selected = null;
   targets = [];
-
   render();
   clearAnalysis();
 }
 
 function undoMove() {
   game.undo();
-
   selected = null;
   targets = [];
-
   render();
   clearAnalysis();
 }
@@ -549,30 +334,17 @@ function undoMove() {
 function loadPGN() {
   const pgn = document.getElementById("pgn").value;
 
-  game.reset();
+  resetGame();
 
   if (!game.load_pgn(pgn)) {
     alert("לא הצלחתי לטעון את המשחק. בדוק את קובץ ה-PGN.");
   }
 
-  selected = null;
-  targets = [];
-
   render();
   clearAnalysis();
 }
 
-/* =========================
-   Stockfish
-========================= */
-
 function clearAnalysis() {
-  if (engine && engineReady) {
-    engine.postMessage("stop");
-  }
-
-  pendingAnalysis = false;
-
   document.getElementById("evaluation").textContent = "";
   document.getElementById("bestMove").textContent = "";
   document.getElementById("depth").textContent = "";
@@ -588,7 +360,7 @@ function showError(message) {
   clearTimeout(loadingTimer);
 
   document.getElementById("engineStatus").textContent =
-    "שגיאה בהפעלת Stockfish";
+    "לא הצלחנו להפעיל את Stockfish";
 
   document.getElementById("errorDetails").textContent =
     String(message || "שגיאה לא ידועה");
@@ -617,7 +389,7 @@ function startEngine() {
 
     loadingTimer = setTimeout(() => {
       showError(
-        "לא התקבלה תשובה מהמנוע בתוך 45 שניות. ייתכן שקובץ ה-WASM לא נטען."
+        "לא התקבלה תשובת UCI מהמנוע בתוך 45 שניות. בדוק את טעינת קובץ ה-WASM."
       );
     }, 45000);
 
@@ -631,7 +403,6 @@ function startEngine() {
 
       if (line === "readyok") {
         clearTimeout(loadingTimer);
-
         engineReady = true;
 
         document.getElementById("engineStatus").textContent =
@@ -640,7 +411,6 @@ function startEngine() {
         if (pendingAnalysis) {
           runAnalysis();
         }
-
         return;
       }
 
@@ -650,7 +420,6 @@ function startEngine() {
 
       if (line.startsWith("bestmove ")) {
         showBestMove(line);
-
         document.getElementById("engineStatus").textContent =
           "הניתוח הסתיים";
       }
@@ -658,9 +427,7 @@ function startEngine() {
 
     engine.onerror = function(event) {
       showError(
-        event.message ||
-        event.filename ||
-        "שגיאה בטעינת קובץ המנוע"
+        event.message || event.filename || "שגיאה בטעינת קובץ המנוע"
       );
     };
 
@@ -695,8 +462,6 @@ function runAnalysis() {
 
   pendingAnalysis = false;
 
-  analysisTurn = game.turn();
-
   document.getElementById("engineStatus").textContent =
     "מנתח את העמדה...";
 
@@ -707,17 +472,9 @@ function runAnalysis() {
   document.getElementById("depth").textContent = "";
 
   engine.postMessage("stop");
-
-  engine.postMessage(
-    "position fen " + game.fen()
-  );
-
+  engine.postMessage("position fen " + game.fen());
   engine.postMessage("go depth 12");
 }
-
-/* =========================
-   הצגת הערכה
-========================= */
 
 function showInfo(line) {
   const depthMatch = line.match(/\bdepth (\d+)/);
@@ -732,7 +489,7 @@ function showInfo(line) {
   if (cpMatch) {
     let score = Number(cpMatch[1]) / 100;
 
-    if (analysisTurn === "b") {
+    if (game.turn() === "b") {
       score = -score;
     }
 
@@ -749,7 +506,7 @@ function showInfo(line) {
   if (mateMatch) {
     let mate = Number(mateMatch[1]);
 
-    if (analysisTurn === "b") {
+    if (game.turn() === "b") {
       mate = -mate;
     }
 
@@ -759,27 +516,19 @@ function showInfo(line) {
   }
 }
 
-/* =========================
-   המסע הטוב ביותר
-========================= */
-
 function showBestMove(line) {
   const match = line.match(/^bestmove (\S+)/);
 
   if (!match || match[1] === "(none)" ||
       match[1] === "0000") {
-
     document.getElementById("bestMove").textContent =
       "לא נמצא מסע אפשרי";
-
     return;
   }
 
   const uci = match[1];
-
   const from = uci.substring(0, 2);
   const to = uci.substring(2, 4);
-
   const promotion = uci.length > 4 ? uci[4] : "q";
 
   const tempGame = new Chess(game.fen());
@@ -796,14 +545,7 @@ function showBestMove(line) {
       : "המסע המומלץ: " + from + " → " + to;
 }
 
-/* =========================
-   הפעלה ראשונית
-========================= */
-
-loadDesign();
-applyDesign();
 render();
-
 </script>
 
 </body>
