@@ -17,6 +17,7 @@ body {
   font-family: Arial, sans-serif;
   text-align: center;
 }
+
 h1 { color: #f0c674; }
 
 #board {
@@ -26,7 +27,9 @@ h1 { color: #f0c674; }
   margin: 20px auto;
   border: 3px solid #555;
   direction: ltr;
+  position: relative;
 }
+
 .square {
   aspect-ratio: 1;
   display: flex;
@@ -36,6 +39,7 @@ h1 { color: #f0c674; }
   overflow: hidden;
   position: relative;
 }
+
 .light { background: white; }
 .dark { background: black; }
 
@@ -48,15 +52,20 @@ h1 { color: #f0c674; }
   position: relative;
   z-index: 1;
 }
+
 .white-piece {
   filter: sepia(0.85) saturate(1.4) hue-rotate(350deg)
     brightness(1.08) drop-shadow(0 1px 2px #000);
 }
+
 .black-piece {
   filter: sepia(0.9) saturate(1.8) hue-rotate(350deg)
     brightness(0.65) drop-shadow(0 1px 2px white);
 }
-.selected { background: #f6e65b !important; }
+
+.selected {
+  background: #f6e65b !important;
+}
 
 /* נקודה אפורה למהלך למשבצת ריקה */
 .target-dot::after {
@@ -73,7 +82,7 @@ h1 { color: #f0c674; }
   z-index: 2;
 }
 
-/* מעגל אפור גדול למהלך שבו אוכלים כלי */
+/* מעגל אפור בגודל המשבצת למהלך שבו אוכלים כלי */
 .capture-target::after {
   content: "";
   position: absolute;
@@ -91,14 +100,51 @@ h1 { color: #f0c674; }
   margin: 10px auto;
   font-size: 15px;
 }
+
 #moveSettings label {
   cursor: pointer;
 }
-#showMoves {
+
+#showMoves,
+#autoPromotion {
   width: 17px;
   height: 17px;
   vertical-align: middle;
   cursor: pointer;
+}
+
+#promotionModal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.promotion-box {
+  background: #252a38;
+  border: 2px solid #e0ad55;
+  border-radius: 12px;
+  padding: 20px;
+  width: min(90%, 350px);
+}
+
+.promotion-box h3 {
+  color: #f0c674;
+  margin-top: 0;
+}
+
+.promotion-box button {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  font-size: 18px;
+}
+
+#promotionModal[hidden] {
+  display: none;
 }
 
 button {
@@ -111,6 +157,7 @@ button {
   font-weight: bold;
   cursor: pointer;
 }
+
 textarea {
   width: min(90%, 450px);
   height: 90px;
@@ -119,7 +166,11 @@ textarea {
   border-radius: 8px;
   direction: ltr;
 }
-#status { margin: 15px; font-size: 18px; }
+
+#status {
+  margin: 15px;
+  font-size: 18px;
+}
 
 #analysis {
   background: #252a38;
@@ -131,7 +182,12 @@ textarea {
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
-#analysis h3 { color: #f0c674; margin-top: 0; }
+
+#analysis h3 {
+  color: #f0c674;
+  margin-top: 0;
+}
+
 #errorDetails {
   color: #ff9999;
   font-size: 13px;
@@ -154,6 +210,24 @@ textarea {
     <input type="checkbox" id="showMoves" checked>
     הצג סימון של מהלכים אפשריים
   </label>
+</div>
+
+<div style="margin:10px">
+  <label>
+    <input type="checkbox" id="autoPromotion">
+    הכתרה אוטומטית למלכה
+  </label>
+</div>
+
+<!-- חלון בחירת כלי להכתרה -->
+<div id="promotionModal" hidden>
+  <div class="promotion-box">
+    <h3>בחר לאיזה כלי לקדם את החייל</h3>
+    <button onclick="promotePawn('q')">♕ מלכה</button>
+    <button onclick="promotePawn('n')">♞ סוס</button>
+    <button onclick="promotePawn('r')">♖ צריח</button>
+    <button onclick="promotePawn('b')">♗ רץ</button>
+  </div>
 </div>
 
 <button onclick="resetGame()">משחק חדש</button>
@@ -195,6 +269,10 @@ const pieceURL =
 
 let selected = null;
 let targets = [];
+let pendingPromotion = null;
+
+let animationDest = null;
+let audioContext = null;
 
 let engine = null;
 let engineReady = false;
@@ -204,6 +282,70 @@ let loadingTimer = null;
 // הצגה או הסתרה של סימוני המהלכים
 showMovesCheckbox.addEventListener("change", render);
 
+// הכנת מערכת הצלילים בעקבות לחיצת המשתמש
+function prepareAudio() {
+  try {
+    if (!audioContext) {
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+      if (AudioContextClass) {
+        audioContext = new AudioContextClass();
+      }
+    }
+
+    if (audioContext && audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+  } catch (error) {
+    console.log("Audio is unavailable");
+  }
+}
+
+// צליל קצר כשהכלי נוחת
+function playLandingSound() {
+  if (!audioContext) return;
+
+  try {
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(
+      520,
+      audioContext.currentTime
+    );
+
+    oscillator.frequency.exponentialRampToValueAtTime(
+      240,
+      audioContext.currentTime + 0.09
+    );
+
+    gain.gain.setValueAtTime(
+      0.12,
+      audioContext.currentTime
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioContext.currentTime + 0.1
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.1);
+  } catch (error) {
+    console.log("Could not play landing sound");
+  }
+}
+
+// ציור הלוח
 function render() {
   board.innerHTML = "";
   const position = game.board();
@@ -215,14 +357,17 @@ function render() {
       const piece = position[r][c];
 
       const square = document.createElement("div");
+
       square.className = "square " +
         ((r+c)%2 === 0 ? "light" : "dark");
+
+      square.dataset.square = squareName;
 
       if (selected === squareName) {
         square.classList.add("selected");
       }
 
-      // הצגת סימון המהלך רק אם האפשרות מופעלת
+      // סימוני מהלכים
       if (showMoves) {
         const target = targets.find(
           move => move.to === squareName
@@ -252,6 +397,11 @@ function render() {
           ? "כלי לבן"
           : "כלי שחור";
 
+        // הסתרת הכלי ביעד בזמן האנימציה
+        if (squareName === animationDest) {
+          img.style.visibility = "hidden";
+        }
+
         square.appendChild(img);
       }
 
@@ -274,19 +424,165 @@ function render() {
   document.getElementById("status").textContent = message;
 }
 
+// הנפשת תנועת כלי
+function animatePiece(from, to, originalImage) {
+  animationDest = to;
+  render();
+
+  if (!originalImage) {
+    animationDest = null;
+    render();
+    playLandingSound();
+    return;
+  }
+
+  const destinationSquare = board.querySelector(
+    '[data-square="' + to + '"]'
+  );
+
+  if (!destinationSquare) {
+    animationDest = null;
+    render();
+    playLandingSound();
+    return;
+  }
+
+  const startRect = originalImage.getBoundingClientRect();
+  const endSquareRect = destinationSquare.getBoundingClientRect();
+
+  const endLeft =
+    endSquareRect.left +
+    (endSquareRect.width - startRect.width) / 2;
+
+  const endTop =
+    endSquareRect.top +
+    (endSquareRect.height - startRect.height) / 2;
+
+  const deltaX = endLeft - startRect.left;
+  const deltaY = endTop - startRect.top;
+
+  const movingImage = originalImage.cloneNode(true);
+
+  movingImage.style.position = "fixed";
+  movingImage.style.left = startRect.left + "px";
+  movingImage.style.top = startRect.top + "px";
+  movingImage.style.width = startRect.width + "px";
+  movingImage.style.height = startRect.height + "px";
+  movingImage.style.margin = "0";
+  movingImage.style.zIndex = "2000";
+  movingImage.style.pointerEvents = "none";
+  movingImage.style.visibility = "visible";
+
+  document.body.appendChild(movingImage);
+
+  const finishAnimation = () => {
+    movingImage.remove();
+    animationDest = null;
+    render();
+    playLandingSound();
+  };
+
+  if (typeof movingImage.animate === "function") {
+    const animation = movingImage.animate(
+      [
+        {
+          transform: "translate(0px, 0px)"
+        },
+        {
+          transform:
+            "translate(" + deltaX + "px, " + deltaY + "px)"
+        }
+      ],
+      {
+        duration: 170,
+        easing: "ease-out",
+        fill: "forwards"
+      }
+    );
+
+    animation.onfinish = finishAnimation;
+    animation.oncancel = finishAnimation;
+  } else {
+    movingImage.style.transform =
+      "translate(" + deltaX + "px, " + deltaY + "px)";
+
+    setTimeout(finishAnimation, 180);
+  }
+}
+
+// ביצוע מסע והפעלת האנימציה
+function makeMove(from, to, promotion) {
+  prepareAudio();
+
+  const sourceSquare = board.querySelector(
+    '[data-square="' + from + '"]'
+  );
+
+  const originalImage = sourceSquare
+    ? sourceSquare.querySelector("img")
+    : null;
+
+  const move = game.move({
+    from: from,
+    to: to,
+    promotion: promotion || "q"
+  });
+
+  if (!move) return false;
+
+  selected = null;
+  targets = [];
+
+  clearAnalysis();
+  animatePiece(from, to, originalImage);
+
+  return true;
+}
+
+// בחירת משבצת וביצוע מהלך
 function clickSquare(square) {
   if (selected) {
-    const move = game.move({
-      from: selected,
-      to: square,
-      promotion: "q"
-    });
+    const piece = game.get(selected);
 
-    if (move) {
-      selected = null;
-      targets = [];
-      render();
-      clearAnalysis();
+    const isPromotion =
+      piece &&
+      piece.type === "p" &&
+      (
+        (piece.color === "w" && square[1] === "8") ||
+        (piece.color === "b" && square[1] === "1")
+      );
+
+    if (isPromotion) {
+      const legalMoves = game.moves({
+        square: selected,
+        verbose: true
+      });
+
+      const validPromotion = legalMoves.some(
+        move => move.to === square &&
+                move.flags.includes("p")
+      );
+
+      if (validPromotion) {
+
+        // הכתרה אוטומטית למלכה
+        if (document.getElementById("autoPromotion").checked) {
+          makeMove(selected, square, "q");
+          return;
+        }
+
+        // בחירה ידנית של כלי
+        pendingPromotion = {
+          from: selected,
+          to: square
+        };
+
+        document.getElementById("promotionModal").hidden = false;
+        return;
+      }
+    }
+
+    if (makeMove(selected, square, "q")) {
       return;
     }
   }
@@ -315,22 +611,49 @@ function clickSquare(square) {
   render();
 }
 
+// בחירת כלי להכתרה
+function promotePawn(choice) {
+  if (!pendingPromotion) return;
+
+  const from = pendingPromotion.from;
+  const to = pendingPromotion.to;
+
+  pendingPromotion = null;
+
+  document.getElementById("promotionModal").hidden = true;
+
+  makeMove(from, to, choice);
+}
+
+// משחק חדש
 function resetGame() {
   game.reset();
+
   selected = null;
   targets = [];
+  pendingPromotion = null;
+
+  document.getElementById("promotionModal").hidden = true;
+
   render();
   clearAnalysis();
 }
 
+// ביטול מסע
 function undoMove() {
   game.undo();
+
   selected = null;
   targets = [];
+  pendingPromotion = null;
+
+  document.getElementById("promotionModal").hidden = true;
+
   render();
   clearAnalysis();
 }
 
+// טעינת PGN
 function loadPGN() {
   const pgn = document.getElementById("pgn").value;
 
@@ -344,6 +667,7 @@ function loadPGN() {
   clearAnalysis();
 }
 
+// ניקוי תוצאות הניתוח
 function clearAnalysis() {
   document.getElementById("evaluation").textContent = "";
   document.getElementById("bestMove").textContent = "";
@@ -374,6 +698,7 @@ function showError(message) {
   pendingAnalysis = false;
 }
 
+// הפעלת Stockfish
 function startEngine() {
   if (engine) return;
 
@@ -420,6 +745,7 @@ function startEngine() {
 
       if (line.startsWith("bestmove ")) {
         showBestMove(line);
+
         document.getElementById("engineStatus").textContent =
           "הניתוח הסתיים";
       }
@@ -476,6 +802,7 @@ function runAnalysis() {
   engine.postMessage("go depth 12");
 }
 
+// הצגת מידע מ-Stockfish
 function showInfo(line) {
   const depthMatch = line.match(/\bdepth (\d+)/);
   const cpMatch = line.match(/\bscore cp (-?\d+)/);
@@ -516,6 +843,7 @@ function showInfo(line) {
   }
 }
 
+// הצגת המסע המומלץ
 function showBestMove(line) {
   const match = line.match(/^bestmove (\S+)/);
 
