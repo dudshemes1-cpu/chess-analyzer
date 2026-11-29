@@ -26,6 +26,7 @@
       width: min(92vw, 480px);
       margin: 20px auto;
       border: 4px solid #555;
+      direction: ltr;
     }
 
     .square {
@@ -42,6 +43,18 @@
 
     .selected { background: #f6e65b !important; }
     .target { box-shadow: inset 0 0 0 5px #35d435; }
+
+    .white-piece {
+      color: #ffffff;
+      -webkit-text-stroke: 1.5px #000000;
+      text-shadow: 1px 1px 2px #000000;
+    }
+
+    .black-piece {
+      color: #000000;
+      -webkit-text-stroke: 1.5px #ffffff;
+      text-shadow: 1px 1px 2px #ffffff;
+    }
 
     button {
       padding: 12px 18px;
@@ -63,7 +76,10 @@
       direction: ltr;
     }
 
-    #status { margin: 15px; font-size: 18px; }
+    #status {
+      margin: 15px;
+      font-size: 18px;
+    }
   </style>
 </head>
 
@@ -107,11 +123,24 @@
           square.className = "square " +
             ((r+c)%2 === 0 ? "light" : "dark");
 
-          if (selected === squareName) square.classList.add("selected");
-          if (targets.includes(squareName)) square.classList.add("target");
+          if (selected === squareName) {
+            square.classList.add("selected");
+          }
+
+          if (targets.includes(squareName)) {
+            square.classList.add("target");
+          }
 
           if (piece) {
-            square.textContent = symbols[piece.color + piece.type];
+            const pieceElement = document.createElement("span");
+
+            pieceElement.textContent =
+              symbols[piece.color + piece.type];
+
+            pieceElement.className =
+              piece.color === "w" ? "white-piece" : "black-piece";
+
+            square.appendChild(pieceElement);
           }
 
           square.onclick = () => clickSquare(squareName);
@@ -122,9 +151,13 @@
       const turn = game.turn() === "w" ? "הלבן" : "השחור";
       let message = "תור " + turn;
 
-      if (game.in_checkmate()) message = "מט! המשחק הסתיים.";
-      else if (game.in_draw()) message = "תיקו!";
-      else if (game.in_check()) message += " – שח!";
+      if (game.in_checkmate()) {
+        message = "מט! המשחק הסתיים.";
+      } else if (game.in_draw()) {
+        message = "תיקו!";
+      } else if (game.in_check()) {
+        message += " – שח!";
+      }
 
       document.getElementById("status").textContent = message;
     }
@@ -149,6 +182,7 @@
 
       if (piece && piece.color === game.turn()) {
         selected = square;
+
         targets = game.moves({
           square: square,
           verbose: true
