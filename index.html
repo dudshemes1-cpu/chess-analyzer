@@ -25,7 +25,7 @@
       grid-template-columns: repeat(8, 1fr);
       width: min(92vw, 480px);
       margin: 20px auto;
-      border: 4px solid #555;
+      border: 3px solid #555;
       direction: ltr;
     }
 
@@ -34,26 +34,27 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: clamp(25px, 8vw, 48px);
       cursor: pointer;
+      overflow: hidden;
     }
 
     .light { background: #ffffff; }
     .dark { background: #000000; }
 
-    .selected { background: #f6e65b !important; }
-    .target { box-shadow: inset 0 0 0 5px #35d435; }
-
-    .white-piece {
-      color: #ffffff;
-      -webkit-text-stroke: 1.5px #000000;
-      text-shadow: 1px 1px 2px #000000;
+    .square img {
+      width: 88%;
+      height: 88%;
+      object-fit: contain;
+      pointer-events: none;
+      user-select: none;
     }
 
-    .black-piece {
-      color: #000000;
-      -webkit-text-stroke: 1.5px #ffffff;
-      text-shadow: 1px 1px 2px #ffffff;
+    .selected {
+      background: #f6e65b !important;
+    }
+
+    .target {
+      box-shadow: inset 0 0 0 5px #35d435;
     }
 
     button {
@@ -98,14 +99,25 @@
   <br>
   <button onclick="loadPGN()">טען משחק</button>
 
+  <p style="font-size:12px;color:#aaa">
+    כלי השחמט: Cburnett
+  </p>
+
   <script>
     const game = new Chess();
     const board = document.getElementById("board");
 
-    const symbols = {
-      wk:"♔", wq:"♕", wr:"♖", wb:"♗", wn:"♘", wp:"♙",
-      bk:"♚", bq:"♛", br:"♜", bb:"♝", bn:"♞", bp:"♟"
+    const pieceNames = {
+      k: "K",
+      q: "Q",
+      r: "R",
+      b: "B",
+      n: "N",
+      p: "P"
     };
+
+    const pieceURL =
+      "https://chess-cdn.cybercla.dev/pieces/lichess/cburnett/";
 
     let selected = null;
     let targets = [];
@@ -118,6 +130,7 @@
         for (let c = 0; c < 8; c++) {
           const squareName = "abcdefgh"[c] + (8-r);
           const piece = position[r][c];
+
           const square = document.createElement("div");
 
           square.className = "square " +
@@ -132,15 +145,15 @@
           }
 
           if (piece) {
-            const pieceElement = document.createElement("span");
+            const img = document.createElement("img");
 
-            pieceElement.textContent =
-              symbols[piece.color + piece.type];
+            const color = piece.color;
+            const name = pieceNames[piece.type];
 
-            pieceElement.className =
-              piece.color === "w" ? "white-piece" : "black-piece";
+            img.src = pieceURL + color + name + ".svg";
+            img.alt = piece.color === "w" ? "כלי לבן" : "כלי שחור";
 
-            square.appendChild(pieceElement);
+            square.appendChild(img);
           }
 
           square.onclick = () => clickSquare(squareName);
