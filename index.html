@@ -67,7 +67,6 @@ h1 { color: #f0c674; }
   background: #f6e65b !important;
 }
 
-/* נקודה אפורה למהלך למשבצת ריקה */
 .target-dot::after {
   content: "";
   position: absolute;
@@ -82,7 +81,6 @@ h1 { color: #f0c674; }
   z-index: 2;
 }
 
-/* מעגל אפור בגודל המשבצת למהלך שבו אוכלים כלי */
 .capture-target::after {
   content: "";
   position: absolute;
@@ -219,7 +217,6 @@ textarea {
   </label>
 </div>
 
-<!-- חלון בחירת כלי להכתרה -->
 <div id="promotionModal" hidden>
   <div class="promotion-box">
     <h3>בחר לאיזה כלי לקדם את החייל</h3>
@@ -273,16 +270,16 @@ let pendingPromotion = null;
 
 let animationDest = null;
 let audioContext = null;
+let isAnimating = false;
 
 let engine = null;
 let engineReady = false;
 let pendingAnalysis = false;
 let loadingTimer = null;
 
-// הצגה או הסתרה של סימוני המהלכים
 showMovesCheckbox.addEventListener("change", render);
 
-// הכנת מערכת הצלילים בעקבות לחיצת המשתמש
+// הכנת מערכת הצלילים
 function prepareAudio() {
   try {
     if (!audioContext) {
@@ -302,7 +299,7 @@ function prepareAudio() {
   }
 }
 
-// צליל קצר כשהכלי נוחת
+// צליל נחיתה
 function playLandingSound() {
   if (!audioContext) return;
 
@@ -316,23 +313,19 @@ function playLandingSound() {
 
     oscillator.type = "sine";
     oscillator.frequency.setValueAtTime(
-      520,
-      audioContext.currentTime
+      520, audioContext.currentTime
     );
 
     oscillator.frequency.exponentialRampToValueAtTime(
-      240,
-      audioContext.currentTime + 0.09
+      240, audioContext.currentTime + 0.09
     );
 
     gain.gain.setValueAtTime(
-      0.12,
-      audioContext.currentTime
+      0.12, audioContext.currentTime
     );
 
     gain.gain.exponentialRampToValueAtTime(
-      0.001,
-      audioContext.currentTime + 0.1
+      0.001, audioContext.currentTime + 0.1
     );
 
     oscillator.connect(gain);
@@ -348,6 +341,7 @@ function playLandingSound() {
 // ציור הלוח
 function render() {
   board.innerHTML = "";
+
   const position = game.board();
   const showMoves = showMovesCheckbox.checked;
 
@@ -367,7 +361,6 @@ function render() {
         square.classList.add("selected");
       }
 
-      // סימוני מהלכים
       if (showMoves) {
         const target = targets.find(
           move => move.to === squareName
@@ -397,7 +390,6 @@ function render() {
           ? "כלי לבן"
           : "כלי שחור";
 
-        // הסתרת הכלי ביעד בזמן האנימציה
         if (squareName === animationDest) {
           img.style.visibility = "hidden";
         }
@@ -424,42 +416,69 @@ function render() {
   document.getElementById("status").textContent = message;
 }
 
-// הנפשת תנועת כלי
-function animatePiece(from, to, originalImage) {
-  animationDest = to;
-  render();
+// חישוב מסלול האנימציה
+function getAnimationPath(from, to, pieceType, startRect, endRect) {
+  const startX = startRect.left;
+  const startY = startRect.top;
 
-  if (!originalImage) {
-    animationDest = null;
-    render();
-    playLandingSound();
-    return;
+  const endX = endRect.left +
+    (endRect.width - startRect.width) / 2;
+
+  const endY = endRect.top +
+    (endRect.height - startRect.height) / 2;
+
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+
+  // רוב הכלים נעים בקו רציף בין המשבצות.
+  // הסוס מקבל מסלול בצורת L.
+  if (pieceType === "n") {
+    return [
+      { transform: "translate(0px, 0px)" },
+      {
+        transform: "translate(" + deltaX + "px, 0px)",
+        offset: 0.5
+      },
+      {
+        transform:
+          "translate(" + deltaX + "px, " + deltaY + "px)"
+      }
+    ];
   }
+
+  return [
+    { transform: "translate(0px, 0px)" },
+    {
+      transform:
+        "translate(" + deltaX + "px, " + deltaY + "px)"
+    }
+  ];
+}
+
+// הנפשת תנועת הכלי
+function animatePiece(from, to, originalImage, startRect, pieceType) {
+  isAnimating = true;
+  animationDest = to;
+
+  render();
 
   const destinationSquare = board.querySelector(
     '[data-square="' + to + '"]'
   );
 
-  if (!destinationSquare) {
-    animationDest = null;
-    render();
-    playLandingSound();
+  if (!originalImage || !startRect || !destinationSquare) {
+    finishAnimation(null);
     return;
   }
 
-  const startRect = originalImage.getBoundingClientRect();
   const endSquareRect = destinationSquare.getBoundingClientRect();
 
-  const endLeft =
-    endSquareRect.left +
-    (endSquareRect.width - startRect.width) / 2;
-
-  const endTop =
-    endSquareRect.top +
-    (endSquareRect.height - startRect.height) / 2;
-
-  const deltaX = endLeft - startRect.left;
-  const deltaY = endTop - startRect.top;
+  const endRect = {
+    left: endSquareRect.left +
+      (endSquareRect.width - startRect.width) / 2,
+    top: endSquareRect.top +
+      (endSquareRect.height - startRect.height) / 2
+  };
 
   const movingImage = originalImage.cloneNode(true);
 
@@ -472,46 +491,63 @@ function animatePiece(from, to, originalImage) {
   movingImage.style.zIndex = "2000";
   movingImage.style.pointerEvents = "none";
   movingImage.style.visibility = "visible";
+  movingImage.style.objectFit = "contain";
 
   document.body.appendChild(movingImage);
 
-  const finishAnimation = () => {
-    movingImage.remove();
-    animationDest = null;
-    render();
-    playLandingSound();
+  const finish = () => {
+    if (movingImage._finished) return;
+    movingImage._finished = true;
+    finishAnimation(movingImage);
   };
 
   if (typeof movingImage.animate === "function") {
+    const keyframes = getAnimationPath(
+      from,
+      to,
+      pieceType,
+      startRect,
+      endRect
+    );
+
     const animation = movingImage.animate(
-      [
-        {
-          transform: "translate(0px, 0px)"
-        },
-        {
-          transform:
-            "translate(" + deltaX + "px, " + deltaY + "px)"
-        }
-      ],
+      keyframes,
       {
-        duration: 170,
-        easing: "ease-out",
+        duration: 350,
+        easing: "ease-in-out",
         fill: "forwards"
       }
     );
 
-    animation.onfinish = finishAnimation;
-    animation.oncancel = finishAnimation;
+    animation.onfinish = finish;
+    animation.oncancel = finish;
+
   } else {
     movingImage.style.transform =
-      "translate(" + deltaX + "px, " + deltaY + "px)";
+      "translate(" +
+      (endRect.left - startRect.left) + "px, " +
+      (endRect.top - startRect.top) + "px)";
 
-    setTimeout(finishAnimation, 180);
+    setTimeout(finish, 350);
   }
+}
+
+function finishAnimation(movingImage) {
+  if (movingImage) {
+    movingImage.remove();
+  }
+
+  animationDest = null;
+  isAnimating = false;
+
+  render();
+  playLandingSound();
 }
 
 // ביצוע מסע והפעלת האנימציה
 function makeMove(from, to, promotion) {
+  if (isAnimating) return false;
+
   prepareAudio();
 
   const sourceSquare = board.querySelector(
@@ -521,6 +557,14 @@ function makeMove(from, to, promotion) {
   const originalImage = sourceSquare
     ? sourceSquare.querySelector("img")
     : null;
+
+  // שומרים את מיקום הכלי לפני שינוי הלוח.
+  const startRect = originalImage
+    ? originalImage.getBoundingClientRect()
+    : null;
+
+  const piece = game.get(from);
+  const pieceType = piece ? piece.type : null;
 
   const move = game.move({
     from: from,
@@ -534,13 +578,22 @@ function makeMove(from, to, promotion) {
   targets = [];
 
   clearAnalysis();
-  animatePiece(from, to, originalImage);
+
+  animatePiece(
+    from,
+    to,
+    originalImage,
+    startRect,
+    pieceType
+  );
 
   return true;
 }
 
 // בחירת משבצת וביצוע מהלך
 function clickSquare(square) {
+  if (isAnimating) return;
+
   if (selected) {
     const piece = game.get(selected);
 
@@ -564,14 +617,11 @@ function clickSquare(square) {
       );
 
       if (validPromotion) {
-
-        // הכתרה אוטומטית למלכה
         if (document.getElementById("autoPromotion").checked) {
           makeMove(selected, square, "q");
           return;
         }
 
-        // בחירה ידנית של כלי
         pendingPromotion = {
           from: selected,
           to: square
@@ -613,7 +663,7 @@ function clickSquare(square) {
 
 // בחירת כלי להכתרה
 function promotePawn(choice) {
-  if (!pendingPromotion) return;
+  if (!pendingPromotion || isAnimating) return;
 
   const from = pendingPromotion.from;
   const to = pendingPromotion.to;
@@ -627,6 +677,8 @@ function promotePawn(choice) {
 
 // משחק חדש
 function resetGame() {
+  if (isAnimating) return;
+
   game.reset();
 
   selected = null;
@@ -641,6 +693,8 @@ function resetGame() {
 
 // ביטול מסע
 function undoMove() {
+  if (isAnimating) return;
+
   game.undo();
 
   selected = null;
@@ -655,6 +709,8 @@ function undoMove() {
 
 // טעינת PGN
 function loadPGN() {
+  if (isAnimating) return;
+
   const pgn = document.getElementById("pgn").value;
 
   resetGame();
